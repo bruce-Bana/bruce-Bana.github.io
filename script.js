@@ -1,68 +1,111 @@
-/* Bruce Bana portfolio interactions — dependency-free and performance-aware */
-(function(){
-  const page=document.body.dataset.page;
-  document.querySelectorAll('.navlinks a').forEach(a=>{if(a.dataset.page===page)a.classList.add('active')});
+/* Bruce Bana portfolio interactions — vanilla JS, no dependencies */
+(() => {
+  const nav = document.querySelector('.nav-wrap');
+  const links = document.querySelector('.navlinks');
+  const toggle = document.querySelector('.nav-toggle');
+  if (nav && links && toggle) {
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      links.classList.toggle('is-open', open);
+    });
+    links.addEventListener('click', event => {
+      if (event.target.closest('a')) {
+        links.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Open navigation');
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        links.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
 
-  // Add a compact mobile menu to every page without changing each page's markup.
-  document.querySelectorAll('nav .wrap').forEach(wrap=>{
-    const links=wrap.querySelector('.navlinks');
-    if(!links||wrap.querySelector('.nav-toggle'))return;
-    const button=document.createElement('button');
-    button.className='nav-toggle';button.type='button';button.setAttribute('aria-label','Open navigation');
-    button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','primary-links');
-    button.innerHTML='<span></span>';
-    if(!links.id)links.id='primary-links';
-    wrap.appendChild(button);
-    const close=()=>{links.classList.remove('is-open');button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Open navigation')};
-    button.addEventListener('click',()=>{const open=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close navigation':'Open navigation');links.classList.toggle('is-open',open)});
-    links.addEventListener('click',e=>{if(e.target.closest('a'))close()});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-    document.addEventListener('click',e=>{if(!wrap.contains(e.target))close()});
-  });
-
-  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const footer=document.querySelector('footer .wrap');
-  if(footer)footer.innerHTML=footer.innerHTML.replace(/©\s*\d{4}/,'© '+new Date().getFullYear());
-
-  // Keep the background subtle and inexpensive. Static on mobile, reduced-motion and save-data.
-  const canvas=document.getElementById('stars');
-  if(canvas){
-    const ctx=canvas.getContext('2d');
-    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const lowPower=matchMedia('(max-width: 680px)').matches||navigator.connection?.saveData||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4);
-    let w=0,h=0,stars=[],frame=0,raf=0;
-    function resize(){
-      const d=Math.min(devicePixelRatio||1,1.25);w=innerWidth;h=innerHeight;
-      canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);
-      const count=Math.min(lowPower?18:54,Math.floor(w*h/(lowPower?48000:26000)));
-      stars=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h*.72,r:.35+Math.random()*.9,a:.2+Math.random()*.5,phase:Math.random()*6}));
+  const canvas = document.getElementById('stars');
+  if (canvas) {
+    const context = canvas.getContext('2d', { alpha: true });
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lowPower = matchMedia('(max-width: 680px)').matches ||
+      navigator.connection?.saveData || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+    let width = 0, height = 0, particles = [], frame = 0, animation = 0;
+    const resize = () => {
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = window.innerWidth; height = window.innerHeight;
+      canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const count = Math.min(lowPower ? 24 : 76, Math.floor(width * height / (lowPower ? 30000 : 17000)));
+      particles = Array.from({ length: count }, () => ({
+        x: Math.random() * width, y: Math.random() * height,
+        radius: .35 + Math.random() * 1.15, phase: Math.random() * 6.28,
+        speed: .15 + Math.random() * .45, alpha: .2 + Math.random() * .55
+      }));
       draw();
-    }
-    function draw(){
-      ctx.clearRect(0,0,w,h);
-      for(const s of stars){const alpha=reduce||lowPower?s.a:s.a*(.72+.28*Math.sin(frame*.012+s.phase));ctx.fillStyle='rgba(137,218,255,'+alpha+')';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}
+    };
+    const draw = () => {
+      context.clearRect(0, 0, width, height);
+      for (const particle of particles) {
+        const shimmer = reduceMotion || lowPower ? 1 : .62 + .38 * Math.sin(frame * .014 + particle.phase);
+        context.fillStyle = 'rgba(132,205,255,' + particle.alpha * shimmer + ')';
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        context.fill();
+        if (!reduceMotion && !lowPower) {
+          particle.y -= particle.speed * .12;
+          if (particle.y < -3) { particle.y = height + 3; particle.x = Math.random() * width; }
+        }
+      }
       frame++;
-      if(!reduce&&!lowPower&&!document.hidden)raf=requestAnimationFrame(draw);
-    }
-    let timer;addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(resize,160)},{passive:true});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAnimationFrame(raf);else if(!reduce&&!lowPower)draw()});
+      if (!reduceMotion && !lowPower && !document.hidden) animation = requestAnimationFrame(draw);
+    };
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 140);
+    }, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      cancelAnimationFrame(animation);
+      if (!document.hidden && !reduceMotion && !lowPower) draw();
+    });
     resize();
   }
 
-  // Hero terminal copy is static by default; no delayed timers or layout shifts.
-  const term=document.getElementById('termBody');
-  if(term){
-    const lines=[['$ whoami','prompt'],['bruce_bana — software developer & AI systems builder','out'],['$ ls ./stack','prompt'],['python  rust  javascript  android','out'],['$ ./build --focus','prompt'],['AI systems · developer tools · useful software','out']];
-    term.replaceChildren(...lines.map(([text,kind])=>{const p=document.createElement('p');p.className='ln '+kind;p.textContent=text;return p}));
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: .08 });
+    document.querySelectorAll('.work-card, .section-heading, .about-band-inner, .connect-section, .project-row, .about-layout, .contact-layout')
+      .forEach(element => {
+        element.classList.add('reveal-on-scroll');
+        observer.observe(element);
+      });
   }
 
-  const progress=document.createElement('div');progress.className='scroll-progress';progress.setAttribute('aria-hidden','true');document.body.appendChild(progress);
-  let ticking=false;
-  function updateProgress(){const max=document.documentElement.scrollHeight-innerHeight;progress.style.width=(max>0?scrollY/max*100:0)+'%';ticking=false}
-  addEventListener('scroll',()=>{if(!ticking){requestAnimationFrame(updateProgress);ticking=true}},{passive:true});
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){
-    const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target)}}),{threshold:.08});
-    document.querySelectorAll('main section,.project-card,.int-card,.blog-card').forEach(el=>{el.classList.add('reveal');observer.observe(el)});
+  const progress = document.createElement('div');
+  progress.className = 'scroll-progress';
+  progress.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(progress);
+  let scheduled = false;
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progress.style.width = (max > 0 ? window.scrollY / max * 100 : 0) + '%';
+    scheduled = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!scheduled) { requestAnimationFrame(updateProgress); scheduled = true; }
+  }, { passive: true });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
-  document.addEventListener('keydown',e=>{if(e.key==='/'&&!/input|textarea|select/i.test(document.activeElement.tagName)){const input=document.getElementById('siteSearch');if(input){e.preventDefault();input.focus()}}});
+  const year = document.querySelector('.footer-inner > span');
+  if (year) year.textContent = year.textContent.replace(/©\s*\d{4}/, '© ' + new Date().getFullYear());
 })();
